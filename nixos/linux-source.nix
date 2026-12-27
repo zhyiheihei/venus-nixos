@@ -4,7 +4,7 @@
 }:
 let
   version = "7.3.8";
-  rev = "57cdeee3146d2d67f95f132c4e6d30f9e89a5bc7";
+  rev = "1def06aacedfddeffb8816f01c2c4544a666bfa6";
 
   buildPkgs = pkgs.buildPackages;
 
@@ -12,7 +12,7 @@ let
     owner = "omnipha";
     repo = "linux-qualcomm-sm8350";
     inherit rev;
-    hash = "sha256-TmBqDdeXbaJm2ov0bin1VTnuxF258bQknUGazUTBNw8=";
+    hash = "sha256-sWVTkfFJWTrPDr5ky4hDzKOD665sCKxwLCGpez+t1QU=";
   };
 
   # SM8350 iris 编码器在上游 7.3.8 还缺两条前置：secure non-pixel 上下文
