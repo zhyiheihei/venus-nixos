@@ -1,13 +1,13 @@
-# venus-mainline
+# venus-nixos
 
 小米 11（venus，SM8350）的主线 Linux / NixOS 支持。
 
 ## 给外部仓库用
 
 ```nix
-inputs.venus-mainline.url = "github:<owner>/venus-mainline";
+inputs.venus-nixos.url = "github:<owner>/venus-nixos";
 
-nixosConfigurations.<host>.modules = [ inputs.venus-mainline.nixosModules.venus ];
+nixosConfigurations.<host>.modules = [ inputs.venus-nixos.nixosModules.venus ];
 ```
 
 模块自带板级默认值：内核 recipe、固件、WiFi（systemd-networkd + wpa_supplicant）、
@@ -17,7 +17,7 @@ USB ACM 串口控制台、RTC 同步、显示链路模块。fleet 侧不需要�
 
 ```nix
 lantian.kernel = lib.mkForce (
-  pkgsCross.aarch64-multiplatform.callPackage (inputs.venus-mainline + "/nixos/kernel.nix") { }
+  pkgsCross.aarch64-multiplatform.callPackage (inputs.venus-nixos + "/nixos/kernel.nix") { }
 );
 ```
 

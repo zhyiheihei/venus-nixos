@@ -78,7 +78,7 @@ MI11_WAIT=200 tools/serial.sh --read 260  # 端口还没枚举时先等（boot �
 ```sh
 cd ~/Documents/nixos/nixos-config
 nix build .#nixosConfigurations.venus.config.system.build.toplevel \
-  --override-input venus-mainline path:../venus-mainline \
+  --override-input venus-nixos path:../venus-nixos \
   --override-input secrets path:../nixos-secrets
 ```
 

@@ -1,4 +1,4 @@
-# venus-mainline 约定
+# venus-nixos 约定
 
 小米 11（venus / SM8350）的 standalone NixOS，同时以 `nixosModules.venus` 供 nixos-config 的 fleet 主机使用。目标是系统跑通、WiFi 可用、串口可用、日志里不留异常。
 
@@ -7,7 +7,7 @@
 `fix/venus-codec2-a14` 已快进合入 `origin/main`（`0a9c311`），基于 `experiment/omnipha-upstream`：内核源
 `omnipha/linux-qualcomm-sm8350`（Linux 7.3.8，rev `57cdeee3146d2d67f95f132c4e6d30f9e89a5bc7`），
 本仓库只保留 NixOS 适配。fleet 部署闭包 `53xgwjfa79cp2vgv9dgql3y91plj34rk-nixos-system-venus-27.05pre1143916.23bf3288d87f`
-（nixos-config `2479a8e70`，lock 指向 venus-mainline `0a9c311`），boot.img md5
+（nixos-config `2479a8e70`，lock 指向 venus-nixos `0a9c311`），boot.img md5
 `7b68412cf7b369df580aa8855192b87e`（已套 0003/0004/0005 iris non-pixel 补丁），boot_a/boot_b 已从旧的
 0bc064 镜像恢复为该镜像；重启后 `booted-system=current-system=53xgwjfa79cp2vgv9dgql3y91plj34rk-nixos-system-venus-27.05pre1143916.23bf3288d87f`，7.3.8 内核，主容器逐项复验通过。
 `/nix` 整盘 229G，另有 6 GiB 加密 swap `sda29`（M9）。
