@@ -60,3 +60,7 @@ ro.build.description=madrid-user 17 CP1A.260105.001 OS4.0.100.1.XEOCNXM release-
 ro.build.flavor=madrid-user
 ro.build.type=user
 ro.build.tags=release-keys
+# Container init imports only ro.* from the cmdline; missing here means SF
+# waits for the next vsync before composing. Measured 111 -> 119 fps, p95
+# frame interval 14 -> 9 ms. post-fs-data runs before SurfaceFlinger starts.
+debug.sf.latch_unsignaled=1
