@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # venus 当前状态与身份。任何设备操作前先跑这个。串口只查 Windows 端，设备从不连本机。
 set -uo pipefail
-IP=${VENUS_IP:-192.168.0.150}
+IP=${VENUS_IP:-192.168.0.68}
 KEY=$HOME/.ssh/id_ed25519
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 TRY="ssh -o BatchMode=yes -o ConnectTimeout=4 -o StrictHostKeyChecking=no -o IdentityAgent=none -i $KEY"
