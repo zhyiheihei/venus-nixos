@@ -35,6 +35,9 @@ let
     "ro.build.characteristics=default"
     "androidboot.fake_battery=1"
     "ro.hardware.vulkan=freedreno"
+    # Compose as soon as a new buffer is queued instead of waiting for the
+    # next signal; measured 111 -> 119 fps and p95 frame interval 14 -> 9 ms.
+    "debug.sf.latch_unsignaled=1"
   ];
   refreshScript = ''
     for _ in $(seq 1 120); do
