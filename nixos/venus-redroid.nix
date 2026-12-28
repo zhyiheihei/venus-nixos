@@ -182,6 +182,25 @@ in
         };
         script = refreshScript;
       };
+      # Android's AdbDebuggingManager rewrites adb_keys through AtomicFile as
+      # system:system, which leaves adbd (uid shell) unable to read its own key
+      # list on the next restart. Restore the shell group as soon as it changes.
+      systemd.services.venus-redroid-adbkeys = {
+        description = "venus: keep adb_keys readable by adbd";
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig.Type = "oneshot";
+        script = ''
+          f=${config.lantian.redroid.dataDir}/misc/adb/adb_keys
+          if [ -e "$f" ]; then
+            chown 1000:2000 "$f"
+            chmod 0640 "$f"
+          fi
+        '';
+      };
+      systemd.paths.venus-redroid-adbkeys = {
+        wantedBy = [ "multi-user.target" ];
+        pathConfig.PathChanged = "${config.lantian.redroid.dataDir}/misc/adb/adb_keys";
+      };
     })
   ];
 }
