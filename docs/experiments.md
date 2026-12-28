@@ -532,3 +532,11 @@ profile（readlink -f 含换行）`99778d4a878c56101ecf37c85377e690`、/proc/cmd
 | latch 实测（主容器 10 秒滑动录屏） | 前：1083 帧 / 111.4fps，中位 8.41ms，p95 13.98ms；后两次：1162 与 1130 帧 / 118.9 与 116.5fps，中位 8.33-8.36ms，p95 8.97-9.73ms。codec 参数（CBR、no B-frames、priority）与 `--no-mipmaps` 无差异（V4L2 HAL 忽略它们） |
 | 结论 | `latch_unsignaled` 使帧间隔 p95 少约 5ms、帧率 +约 7fps，与 M30 前置"瓶颈在投递路径"的结论一致；该属性与 adb 公钥改动尚未进部署闭包（`bdfff4c`/`66d3a81`/`1a20fdf` 在 lock 之后），容器 `ExecStart` 现无 `latch_unsignaled`、`adb_keys` 仍是旧只读挂载（容器重建后消失）；新内核待重启复验 |
 | 证据 | 提交说明 `5ab87ef`/`66d3a81`/`1a20fdf`/`bdfff4c`；设备 `readlink /run/{current,booted}-system`、`systemctl cat podman-redroid` 无 latch、`podman inspect redroid` 的 adb_keys 挂载、`/nix/persistent/venus-boot-sync.log` |
+
+## 最小响应 App 测设备侧延迟下界（2026-12-28）
+
+- 动机：Settings 滑动测出的 40-60ms 里混了应用自己滚动/动画起步的耗时，不是系统下界。自写 `com.example.touchflash`（`TouchFlash.java`，全屏 View，`ACTION_DOWN` 立即 `setBackgroundColor(RED)`，`UP` 变蓝）装进 venus 容器，用 LatTest 在 (360,640) 注入 tap 250ms，服务端 LATF + 录屏算「注入到首个变化编码帧」。
+- 结果（4 轮，每轮 10 次）：中位 **29.8 / 30.2 / 37.6 / 30.8 ms**，最小 24.7ms、最大 61.7ms。latch_unsignaled=1 由 props 模块在开机时生效（`getprop=1`）。
+- 分段（tap 轮，TFLASH 的 touch/draw 日志对 LATI/LATF）：`注入→app onTouchEvent` 中位 2.7ms；`touch→UI 线程 draw` 中位 6.0ms；`draw→编码帧` 中位 21.5ms（min 19.2）。最后这段含 RenderThread GPU 绘制、buffer 队列/vsync 等待、SF 虚拟显示合成与编码器（3.3ms）。
+- 结论：设备侧「触摸→编码出帧」下界 ~25-30ms（不是 60ms，60 是 Settings 的）；比 PC 级 Moonlight（双端硬编、直接采屏，通常 10-30ms）多出来的主要是 SF 虚拟显示合成 + 120Hz vsync 量化。网络 Wi-Fi RTT 3.2ms，客户端 VAAPI 解码 + 上屏另算。
+- 证据：`~/.cache/ai-agent/venus-remote/ab/touchflash/`（APK 源码）、`measure5.sh`、`out5flash*`、`/tmp/tflash.log`。
