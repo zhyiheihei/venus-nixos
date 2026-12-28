@@ -225,7 +225,7 @@ in
     [
       "console=ttyGS0,115200"
       "consoleblank=0"
-      # 板级必需项：WiFi 那五路 userspace-consumer regulator / power domain / clock
+      # 板级必需项：WiFi 那五路 regulator / power domain / clock
       # 若被内核当成 "unused" 关掉，固件虽能加载（fw_version 正常），但 40 秒后
       # `ath11k_pci: wmi command 12291 timeout` / `failed to send WMI_SCAN_CHAN_LIST cmd`，
       # wlan0 永远 DOWN。以前这三条只硬编码在 tools/boot-img.sh 里，导致
@@ -411,7 +411,7 @@ in
       echo "--- driver bind/unbind: $(ls $D/bind $D/unbind 2>&1 | tr '\n' ' ')"
       echo "--- UDC state: $(cat /sys/class/udc/a600000.usb/state 2>/dev/null)"
 
-      # 照 25.05 已验证的顺序：先写 voltage，再 enabled（只写 state 在 25.05 上不够）
+      # regulator sysfs 只是兜底（现网无这些 state，写失败靠 || true）：先写 voltage，再 enabled
       setv() { [ -w "$P/regulator-wifi_$1/voltage" ] && echo "$2" > "$P/regulator-wifi_$1/voltage" 2>/dev/null || true; }
       setv io 1800000; setv dig 752000; setv rfa1 1904000; setv rfa2 1352000; setv aon 500000
       for r in io dig rfa1 rfa2 aon; do

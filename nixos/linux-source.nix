@@ -18,8 +18,8 @@ let
   # SM8350 iris 编码器在上游 7.3.8 还缺两条前置：secure non-pixel 上下文
   # （VMID 0xb / SID 0x2104）和 gen1 encoder 的窗口/控制修补。缺它时
   # STREAMON 会把 persist 缓冲放错上下文，TrustZone/CP watchdog 直接把
-  # 整机打进硬复位。下面三份旧 main 在 7.3.11 上已验证过的补丁原样
-  # 应用到 omnipha 7.3.8 树上（apply 已验证零 fuzz）。
+  # 整机打进硬复位。前置是 kernel/venus/patches 里的三份补丁，
+  # 已验证对 1def06aa 树 `patch -p1 -N --fuzz=0` 直接通过。
   patchFiles = map
     (name: buildPkgs.writeText "venus-${name}.patch"
       (builtins.readFile (../kernel/venus/patches + "/${name}")))

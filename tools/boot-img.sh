@@ -72,7 +72,7 @@ if [ "$from_kp" = 1 ] && [ -f "$closure/kernel-params" ]; then
   # 去重（fleet 的 kernel-params 里 net.ifnames=0 之类会重复出现，白占 cmdline 字节）
   kp=$(printf '%s' "$kp" | tr ' ' '\n' | awk 'NF && !seen[$0]++' | tr '\n' ' ')
   # regulator_ignore_unused / pd_ignore_unused / clk_ignore_unused 是 venus 的板级必需项：
-  # 少了它们，WiFi 那五路 userspace-consumer regulator 会在 late init 被当成 "unused" 关掉，
+  # 少了它们，WiFi 那五路 regulator 会在 late init 被当成 "unused" 关掉，
   # 表现为固件早已加载成功（fw_version 正常）但 40 秒后
   # `ath11k_pci: wmi command 12291 timeout` / `failed to send WMI_SCAN_CHAN_LIST cmd`，
   # 于是 wpa_supplicant 扫不到任何信道、wlan0 永远 DOWN。2026-11-19 17:00 的 fleet 启动实测如此。

@@ -107,7 +107,7 @@ M7 起部署不再需要 fastboot：闭包自带 `venus-boot.img`，激活时 `v
    `firmware_class.path=/run/current-system/firmware` 是 stage-2 才建的符号链接，initrd 里
    连 `/lib/firmware` 都没有，4.8s 的 `adreno_request_fw` 必然 `failed with error -2` 且永不重试
    —— 实测症状是显示正常、GPU 永远 `renderD128` 空转。2026-11-21 把它移到 `boot.kernelModules`
-   （fleet 用 `mkForce [ "msm" "panel-xiaomi-venus-k2" ]`）后，同一内核立刻载入固件。
+   （fleet 用 `mkForce [ "msm" "panel-xiaomi-venus-38-08-0a" ]`）后，同一内核立刻载入固件。
 10. **zap shader 的 DT 属性必须写全路径**：`&gpu_zap_shader { firmware-name = "qcom/a660_zap.mdt"; }`。
     adreno 读到 `firmware-name` 后直接 `request_firmware_direct()`，**不再**走
    `adreno_request_fw()` 的"先 qcom/ 再 legacy"兼容；写裸名就去 `/lib/firmware/a660_zap.mdt` 找，
@@ -116,7 +116,7 @@ M7 起部署不再需要 fastboot：闭包自带 `venus-boot.img`，激活时 `v
 11. **GNU `stat -c %s` 是 lstat**，不跟随符号链接；闭包里的 `venus-boot.img` 是 `ln -s`，
     用 `stat -c %s` 只会拿到 58（链接路径长度）→ `venus-boot-sync` 判 "image too small" 跳过。
     必须 `stat -L -c %s`。任何对闭包内文件求 `%s` 的地方同理。
-12. **内核 derivation 的输入必须内容寻址**：`${../kernel/venus}`、`${../tools/apply-kernel-patches.sh}`、
+12. **内核 derivation 的输入必须内容寻址**：`${../kernel/venus}`、`${../kernel/venus/patches}`、
     `${./kernel-config}` 这类路径会把整棵 flake 源码树的哈希带进内核，于是任何提交都重编内核、
     boot.img 跟着变、又得刷机（2026-11-21 实证）。现在统一走 `nixos/linux-source.nix`
     （filterSource + writeText）。新增内核输入时照此办理。
@@ -285,8 +285,9 @@ M7 起部署不再需要 fastboot：闭包自带 `venus-boot.img`，激活时 `v
 ## 9. 构建
 
 - 优先 ml-builder 全速（客户端 `cores = 28`）；aarch64 原生打包步骤才派 opi5p，压到 4 jobs。
-- fleet 闭包用的是预编译内核（`nixos/kernel-prebuilt.nix`），**不带 `dtbs/`**，所以给 fleet 打
-  boot.img 必须显式 `--dtb <file>`。DTB 可以从本仓库 DTS 单独复现，与内核 kbuild 产物逐字节一致：
+- fleet 与 standalone 同源：fleet 的 `lantian.kernel` 由 `nixos/venus-fleet.nix` 指回本仓库
+  `nixos/kernel.nix` 从源码构建。内核 derivation **不带 `dtbs/`**，手工打 boot.img 时闭包自带
+  `venus-boot.img` 直接拷，重建才需显式 `--dtb <file>`。DTB 可以从本仓库 DTS 单独复现，与内核 kbuild 产物逐字节一致：
   `gcc -E -nostdinc -I kernel/linux-7.3.8/include -I kernel/linux-7.3.8/arch/arm64/boot/dts -I kernel/linux-7.3.8/arch/arm64/boot/dts/qcom -undef -D__DTS__ -x assembler-with-cpp -o /tmp/x.dts kernel/venus/sm8350-xiaomi-venus.dts && dtc -I dts -O dtb -o out/dtb /tmp/x.dts`
   （`kernel/linux-<版本>` 是本地解出的内核源码树，不进 git）
 - 缓存只用 ncps；`builders-use-substitutions = false`。
@@ -305,7 +306,7 @@ M7 起部署不再需要 fastboot：闭包自带 `venus-boot.img`，激活时 `v
 
 绝不 flash：`xbl*`、`xbl_config*`、`abl`、`tz`、`hyp`、`keymaster`、`devcfg`、`cmnlib*`、
 `qupfw`、`imagefv`、`persist`、`modemst1/2` 与分区表。
-可写：`boot_b`、`dtbo_b`、`userdata`。（`boot_a`/`dtbo_a` 不再使用，见"单槽单系统"）
+可写：`boot_a/b`（双槽写同一镜像，M7 起由 `venus-boot-sync` 激活时自动写）、`dtbo_a/b`（24MB 全零）、`userdata`。
 
 ## 12. 代码与提交（留档是硬要求）
 
@@ -323,8 +324,9 @@ M7 起部署不再需要 fastboot：闭包自带 `venus-boot.img`，激活时 `v
 - 提交与推送：提交可随时做；推送前说明会触发什么（`nixos-config` 的 master 推送会跑
   CI 的 dnscontrol，可能动线上 DNS）。部署仍需单独授权。
 - 每轮设备实验结束后必须回写 `docs/experiments.md`；工具或规矩有变化同步更新本文件。
-- 内核板级差异统一放 `kernel/venus/patches/*.patch`（当前基线 omnipha 7.3.8，已验证零 fuzz 可套），`nixos/linux-source.nix`
-  在通用补丁脚本之后用 `patch -p1` 应用；不要再把整文件拷进 `kernel/venus/src`。
+- 内核板级差异统一放 `kernel/venus/patches/*.patch`，由 `nixos/linux-source.nix` 对 omnipha
+  内核树用 `patch -p1 -N --fuzz=0` 应用（构建路径只吃 0003/0004/0005）；不要再把整文件拷进
+  `kernel/venus/src`。
 ## 13. 历史遗留事实（旧文档里仍然有效的部分）
 
 - 设备是新机 **12GB 内存**（旧 8GB 机已报废）。槽位 a=Android(EvoX)、b=NixOS，本项目只用 b。
@@ -332,12 +334,13 @@ M7 起部署不再需要 fastboot：闭包自带 `venus-boot.img`，激活时 `v
 - 刷机红线同上（见第 11 节）。ROM 包与官方镜像常备 `~/mi11-work/`。
 - **venus 的 ABL 不支持 `fastboot boot` 内存引导**（静默不执行）：验证只能写 `boot_b` 后 `reboot`。
 - **三条硬前提，缺一条 WiFi 就死**：
-  1. 内核必须有 `userspace-consumer` 补丁（`tools/apply-kernel-patches.sh`）。缺它时五路 WiFi
-     regulator probe 报 `reg-userspace-consumer regulator-wifi_aon: error -EBUSY: Failed to get
-     supply 'vout'`，`/sys/bus/platform/devices/regulator-wifi_*/state` 不存在，
-     `venus-wifi-power` 的 `echo enabled` 全部落空，PCIe 永远 `Device not found`。
+  1. **WiFi 五路供电必须通**：供电断了 PCIe 永远 `Device not found`，ath11k 一行日志都没有。
+     现网供电在 DT fixed-supply 与 PCIe PHY 自带 supply；sysfs `regulator-wifi_*/state`
+     不存在（`reg-userspace-consumer` 驱动零绑定），`venus-wifi-setup` 的 `echo` 只是兜底
+     （`|| true`），`venus-wifi-power` 的核心是 PCIe 重训与 `nmcli up`。
   2. WCN6851(hw1.1) 的 `.num_vdevs` 必须是 **3**（不是 hw2.0 的 4），否则固件自复位
-     `firmware crashed: MHI_CB_EE_RDDM` + `failed to receive wmi unified ready event: -110`。
+     `firmware crashed: MHI_CB_EE_RDDM` + `failed to receive wmi unified ready event: -110`；
+     omnipha 的 `ath11k/core.c` WCN6855/hw1.1 表已内置 3。
   3. `dtbo_b` 必须写零（24MB 全零镜像），否则 ABL 用 dtbo 的 DTB，自建 DTB 完全不生效。
 - DTS 里"为硬件而改"的只有内存布局（12GB 机型）：`memory {}` 交给 ABL 注入、`removed_mem`
   0xa000000、`cont_splash`/`framebuffer` 0xea600000、`dfps_data_mem` @0xec900000、
@@ -405,8 +408,9 @@ early boot（`/nix/persistent` 零写入、无串口、无网，只能人工进 
 
 ## 16.1 iris encoder non-pixel（M19）
 
-上游 7.3.8 的 SM8350 iris 必须套旧 main 的 `0003-arm-smmu-vmid-sharing.patch`、
-`0004-iris-sm8350-venc.patch`、`0005-sm8350-dtsi-iris-nonpixel.patch`（`nixos/linux-source.nix`），
+SM8350 iris 必须套 `0003-arm-smmu-vmid-sharing.patch`、
+`0004-iris-sm8350-venc.patch`、`0005-sm8350-dtsi-iris-nonpixel.patch`
+（`kernel/venus/patches/`，由 `nixos/linux-source.nix` 应用到内核树），
 否则 `/dev/video1` STREAMON 会因缺 secure non-pixel 上下文（VMID 0x0b/SID 0x2104）触发
 TrustZone/CP watchdog 整机硬复位（无 panic/pstore）。已验证补丁后 H.264 编码正常。
 

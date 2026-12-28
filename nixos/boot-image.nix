@@ -25,7 +25,7 @@ let
       -o venus.dts "$src"
     # 上游 DTS 面向 stock dtb#0 混合路径，写的是 qcom,board-id = <0 0>；
     # venus ABL 对 boot.img 内嵌 DTB 要求真实板型 board-id <0x10008 0>，
-    # 否则直接落回 fastboot（7.3.11 旧 DTS 也用该值）。
+    # 否则直接落回 fastboot。
     sed -i 's/qcom,board-id = <0x0 0x0>;/qcom,board-id = <0x10008 0x0>;/' venus.dts
     # sm8350.dtsi 的 sound 默认 disabled，上游板级 DTS 没显式打开（其混合 DTB 脚本
     # 在生成时补），独立 DTB 路径要在 &sound 的 model 后补 status = okay。
@@ -46,7 +46,7 @@ EOF
 
   # cmdline 与 tools/boot-img.sh 的 --from-kernel-params 分支逐字对应：
   # 丢掉 init= / console= / 配色 / 与 venus 无关的 tuning 项，再去重、补回板级
-  # 三条 *_ignore_unused（WiFi 五路 userspace-consumer regulator 靠它们不被回收）。
+  # 三条 *_ignore_unused（WiFi 五路 regulator 靠它们不被回收）。
   dropPatterns = [
     "init=.*"
     "console=.*"
