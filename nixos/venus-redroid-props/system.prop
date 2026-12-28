@@ -64,3 +64,10 @@ ro.build.tags=release-keys
 # waits for the next vsync before composing. Measured 111 -> 119 fps, p95
 # frame interval 14 -> 9 ms. post-fs-data runs before SurfaceFlinger starts.
 debug.sf.latch_unsignaled=1
+# Wake SurfaceFlinger 6 ms into the 8.33 ms frame instead of the default 1 ms,
+# so the app's frame (drawn 1-2 ms in, ready ~8 ms) is latched in the same cycle
+# rather than the next one. Measured touch->encoded frame 28 ms (default) ->
+# 22 ms median over three 16-tap runs with the TouchFlash app; 4, 5, 7 ms and a
+# 1 ms app offset were all slower.
+debug.sf.high_fps_early_phase_offset_ns=6000000
+debug.sf.high_fps_late_sf_phase_offset_ns=6000000
