@@ -540,3 +540,12 @@ profile（readlink -f 含换行）`99778d4a878c56101ecf37c85377e690`、/proc/cmd
 - 分段（tap 轮，TFLASH 的 touch/draw 日志对 LATI/LATF）：`注入→app onTouchEvent` 中位 2.7ms；`touch→UI 线程 draw` 中位 6.0ms；`draw→编码帧` 中位 21.5ms（min 19.2）。最后这段含 RenderThread GPU 绘制、buffer 队列/vsync 等待、SF 虚拟显示合成与编码器（3.3ms）。
 - 结论：设备侧「触摸→编码出帧」下界 ~25-30ms（不是 60ms，60 是 Settings 的）；比 PC 级 Moonlight（双端硬编、直接采屏，通常 10-30ms）多出来的主要是 SF 虚拟显示合成 + 120Hz vsync 量化。网络 Wi-Fi RTT 3.2ms，客户端 VAAPI 解码 + 上屏另算。
 - 证据：`~/.cache/ai-agent/venus-remote/ab/touchflash/`（APK 源码）、`measure5.sh`、`out5flash*`、`/tmp/tflash.log`。
+
+## SF 相位偏移 A/B 与 adb_keys 所有权修复（2026-12-28）
+
+- 假设：默认 `debug.sf.high_fps_{early,late}_sf_phase_offset_ns`（1ms）让 SF 在 app 画完前就醒来合成，白等一个 vsync；把 SF 的相位推到帧内 6ms 处，让 app（2ms 相位 + 约 6ms 绘制）在同一拍内被 latch。
+- A/B（TouchFlash，每轮 16 tap，交替跑 S=1ms / S=6ms）：S=1ms 中位 26.7 / 29.0 / 27.7 ms（均值 27.8）；S=6ms 中位 24.5 / 21.6 / 25.4 ms（均值 23.8）。三对全部 S=6 更好，平均省约 4ms。4/5/7ms 与改 app 相位（1ms）都没更好，保留 S=6ms（默认 app 相位 2ms）。
+- 固化：`nixos/venus-redroid-props/system.prop` 增加 `debug.sf.high_fps_early_phase_offset_ns=6000000` 与 `debug.sf.high_fps_late_sf_phase_offset_ns=6000000`（venus-nixos `4d9914c`），venus 与 dragon-q8b 均已部署，getprop 验证 6000000、activeMode 120Hz、systemctl --failed 0。
+- 顺带修复：`/data/misc/adb/adb_keys` 被 Android 的 AdbDebuggingManager 通过 AtomicFile 重写后属主变成 `system:system`(1000:1000)，adbd（uid shell）读不到自己的 key 列表，之后每次重启 adbd 或换客户端都要重新授权/弹窗。加了 `venus-redroid-adbkeys.path/service` 监听该文件并 chown 回 1000:2000（venus-nixos `896288c`），部署后模拟 chown 1000:1000 能在 3 秒内被改回，adb/scrcpy 两台设备均恢复为 device。
+- 当前设备侧（TouchFlash，16 tap）：中位约 22-29ms，典型 24ms；Settings 滑动类重应用仍 40-60ms，属于应用自身渲染开销。
+- 证据：`~/.cache/ai-agent/venus-remote/ab/ab_offsets.log`、`ab_*`、`final_*`、`deployed_S6A2`、`measure5.sh`；提交 `4d9914c`、`896288c`、nixos-config `8f83335eb`、`d54e03bb8`。
