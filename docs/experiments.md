@@ -513,3 +513,11 @@ profile（readlink -f 含换行）`99778d4a878c56101ecf37c85377e690`、/proc/cmd
 | 占用 | 转换累计 110ms/s、HAL 合计 391ms/s（单 task runner 线程，约 39% 占用），未饱和。同轮 scrcpy `p2.mp4` 1481 帧 / 14.71s = 100.6fps，帧间隔中位 8.55ms，ffmpeg `-xerror` 解码 rc=0（插桩日志有少量开销，基线 106.55fps） |
 | 结论 | 瓶颈不在 HAL：GPU 转换仅 0.83ms、整条编码路径 3.3ms，继续压 P2 最多回收约 1ms（约 1/8 帧）；真正的抖动来自上游（SurfaceFlinger 虚拟显示 + scrcpy ImageReader 投递，49% 的帧间隔 >11ms）与网络/客户端。要再降延迟应改投递路径或客户端，而不是继续优化转换 |
 | 证据 | `~/.cache/ai-agent/venus-remote/p2meas/`（`p2t.log`、`p2.mp4`、`p2-pts.csv`、`p2-scrcpy.log`、`post.mp4`）、`~/.cache/ai-agent/venus-dma/p2src/`、`p2compile3.sh`、`p2lib/` |
+
+## 控制端延迟调研与触摸到编码帧延迟测量（2026-12-28）
+
+- 目标：把控制端看到响应的延迟压到最低。查了 scrcpy 源码/文档与上游 issue：默认已无视频缓冲（`--video-buffer=0`）、默认无声、H.264 优先于 H.265；rom1v 在 #4746/#6762 里指出手机端硬件编码器本身延迟高于 NVENC，可试降分辨率、换编码器、走 USB，并说明玻璃到玻璃必须靠外部高帧率相机（vsynctester）测；#646（旧版逐字节转发带来的整帧延迟）在 2.x 协议带帧头后已消失。客户端侧本机实测解码是 VAAPI（`--hwdec=auto` → vaapi）、renderer 是 OpenGL、interop vaapi，不是软解。
+- 精确测温装置：`LatTest`（放进 scrcpy server 源码，借 `FakeContext` 与 `wrappers.InputManager` 直接 `injectInputEvent`，`Log.i("LATI","t="+System.nanoTime()/1000)` 记 DOWN 注入时刻）+ 带 `LATF` 日志的服务端 jar（每输出帧打 `bufferInfo.presentationTimeUs`，与 `System.nanoTime` 同一 CLOCK_MONOTONIC）+ `ffmpeg -fps_mode passthrough` 逐帧解出画面对比，得首个变化帧。工具与数据在 `~/.cache/ai-agent/venus-remote/ab/`（`measure4.sh`、`latency2.py`、`out*`）。
+- 实测（venus，Settings 应用列表，LatTest 每 1.5s 一次 600px/88ms 滑动）：注入到首个变化帧 中位约 40ms（6 次 37–43ms，含两次异常 106ms；另几轮 55–60ms），大于编码器 HAL 的 3.3ms 与帧节拍 8.33ms，说明大头在 Android 输入分发、应用渲染、SurfaceFlinger 虚拟显示合成这一段，不在编码与传输。该测量随 Settings 页面状态波动较大，只能给量级。
+- 状态：当前设备跑的是 nixos-config lock `e16bfce` 构出的闭包 `7vj4crmg…`，不含 `bdfff4c`（latch_unsignaled）；本轮在 venus 上临时 `setprop debug.sf.latch_unsignaled 1` 并重启 SF 后 10s 滑动录屏 1155 帧 / 118.46fps / 帧间隔中位 8.33ms / p95 9.13ms / p99 11.06ms。持久生效需要把 venus-nixos 锁到含 `bdfff4c` 的 rev 再部署（本轮未动 nixos-config）。
+- 还能压的杠杆：① 锁到 bdfff4c 并部署，让 latch 由 cmd 生效；② 用 scrcpy 时停掉本地直显（`cage-tty1`）避免抢 GPU（此前实测 106.5 到 98.9fps 级别差异）；③ 走 USB 或有线去掉 Wi-Fi 的 ~3ms RTT 与抖动；④ 试 `ro.surface_flinger.max_frame_buffer_acquired_buffers` 之类 SF 缓冲数开关（未测）。
