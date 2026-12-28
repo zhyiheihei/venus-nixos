@@ -5,14 +5,25 @@
 ## 当前状态（2026-12-26 定板：M33 容器 Mesa 26.3.2 + 机型伪装 + 本地直显 + 120fps scrcpy）
 
 `fix/venus-codec2-a14` 已快进合入 `origin/main`（`0a9c311`），基于 `experiment/omnipha-upstream`：内核源
-`omnipha/linux-qualcomm-sm8350`（Linux 7.3.8，rev `57cdeee3146d2d67f95f132c4e6d30f9e89a5bc7`），
-本仓库只保留 NixOS 适配。fleet 部署闭包 `53xgwjfa79cp2vgv9dgql3y91plj34rk-nixos-system-venus-27.05pre1143916.23bf3288d87f`
+`omnipha/linux-qualcomm-sm8350`（Linux 7.3.8，rev `1def06aacedfddeffb8816f01c2c4544a666bfa6`，
+合入时为 `57cdeee3…`，2026-12-27 换 pin），本仓库只保留 NixOS 适配。fleet 部署闭包 `53xgwjfa79cp2vgv9dgql3y91plj34rk-nixos-system-venus-27.05pre1143916.23bf3288d87f`
 （nixos-config `2479a8e70`，lock 指向 venus-nixos `0a9c311`），boot.img md5
 `7b68412cf7b369df580aa8855192b87e`（已套 0003/0004/0005 iris non-pixel 补丁），boot_a/boot_b 已从旧的
 0bc064 镜像恢复为该镜像；重启后 `booted-system=current-system=53xgwjfa79cp2vgv9dgql3y91plj34rk-nixos-system-venus-27.05pre1143916.23bf3288d87f`，7.3.8 内核，主容器逐项复验通过。
 `/nix` 整盘 229G，另有 6 GiB 加密 swap `sda29`（M9）。
 
 **定板（2026-12-26）**：本节即基线，代码 rev `61cffb9`（其后只有文档提交），真实 nixos-config lock 指向该 rev（lock 提交未推送 master）；部署闭包 `ssj7ixls9ydlmwhm1s09dlj0c87kgafy-nixos-system-venus-27.05pre1143916.23bf3288d87f`，`current-system` 即该闭包、`booted-system` 仍 `53xgwjfa…`（7.3.8 内核，kernel/initrd/boot.img 未变，未重启）。`systemctl --failed` 0 项；`podman-redroid` / `cage-tty1` / `venus-powerkey` / `venus-redroid-fps` / `venus-redroid-spoof` 全 active。容器内 `dumpsys SurfaceFlinger` = `GLES: freedreno, FD660, OpenGL ES 3.2 Mesa 26.3.2`；`getprop ro.product.model=2611FPNFAG`、`ro.soc.model=SM8975`。10 秒滑动 scrcpy 录屏：仅本地直显时 961 帧 / 98.9fps，星铁后台运行 + 本地直显同开 836 帧 / 87.4fps（帧间隔中位 8.98-9.83ms），`ffmpeg -xerror` 全片解码 rc=0。
+
+**定板后增补（2026-12-28 实测）**：定板之后 main 落地三类增量——内核 pin 换到 omnipha main
+`1def06aa…`（仍 7.3.8，含 DSI/DPU 修复，`5ab87ef`）；容器 adb 信任（`66d3a81` 补 root adb server
+公钥，`1a20fdf` 把 `adb_keys` 改 tmpfiles 播种而非只读挂载）；SF `debug.sf.latch_unsignaled=1`
+（`bdfff4c`，10 秒滑动 1083 帧 / 111.4fps → 1162/1130 帧 / 118.9/116.5fps，帧间隔 p95
+13.98→8.97-9.73ms）。设备 `current-system` 是 nixos-config lock `e16bfce` 构出的闭包
+`7vj4crmg7yhzypilz292fmiivpnj0279-nixos-system-venus-27.05pre1143916.23bf3288d87f`——含内核 pin，
+不含 adb 公钥与 latch（容器 `ExecStart` 无 `latch_unsignaled`，`adb_keys` 仍是 store 只读挂载，
+容器重建后消失）；boot_a/b 已写 boot.img md5 `2f9212c2e71d435f8543148f6dde502b`
+（`venus-boot-sync` 12-28 17:30），`booted-system` 仍 `53xgwjfa…`，新内核待一次重启。
+`systemctl --failed` 现为 2 项：`venus-rtc-save` 与 fleet 侧 `rsync-nix-sync-servers`。
 
 M30：电源键开关本地直显。`venus-powerkey.service`（evdev）只认名字含 `pwrkey` 且带 `KEY_POWER` 的设备（`pmic_pwrkey` = event3；`uinput-goodix` 也有 `KEY_POWER`，必须靠名字排除），短按 `systemctl stop cage-tty1` + 背光 0，再按 `start` + 恢复亮度；状态每次从 systemd 读，不记标志位。抗抖：忽略 autorepeat/release，切换中的按键丢弃，切换完成后 0.8s 内丢弃。`/etc/venus-bl-toggle.sh` 没有 shebang，必须 `/bin/sh` 调用。
 M31：机型伪装。`nixos/venus-redroid-props/{module.prop,system.prop}` 作为 Magisk props 模块只读挂到 `/data/adb/modules/venus-props/`（magiskd 在 post-fs-data 读 `system.prop`，此时 `ro.*` 未冻结），伪装成小米 18 Pro Max（`2611FPNFAG`/`madrid`/SM8975/HyperOS 4 `OS4.0.100.1.XEOCNXM`，fingerprint 全为 `...:user/release-keys`）。目录与挂载点由 `systemd.tmpfiles` 预建，内容来自 store。**不要动 `ro.hardware*` 与 cmdline `androidboot.*`**（决定 HAL 与 init rc）。换机型只改 `system.prop` 后重新部署。
@@ -170,7 +181,7 @@ M7 起部署不再需要 fastboot：闭包自带 `venus-boot.img`，激活时 `v
   20 秒本地超时、调后再清一次。**必须前后都清**：超时只杀掉本地 ssh，Windows 上的
   `fastboot.exe` 会继续等设备，用户一插线就把旧命令跑掉——已经踩过一次，造成
   "重插后莫名执行了上一条 flash"。
-- 只探测设备配置里的地址（`VENUS_IP`，默认 192.168.0.150）。禁止扫描网段内其它主机。
+- 只探测设备配置里的地址（`VENUS_IP`，默认 192.168.0.68）。禁止扫描网段内其它主机。
 
 ## 2. 单一 boot
 
@@ -276,7 +287,7 @@ M7 起部署不再需要 fastboot：闭包自带 `venus-boot.img`，激活时 `v
 - 优先 ml-builder 全速（客户端 `cores = 28`）；aarch64 原生打包步骤才派 opi5p，压到 4 jobs。
 - fleet 闭包用的是预编译内核（`nixos/kernel-prebuilt.nix`），**不带 `dtbs/`**，所以给 fleet 打
   boot.img 必须显式 `--dtb <file>`。DTB 可以从本仓库 DTS 单独复现，与内核 kbuild 产物逐字节一致：
-  `gcc -E -nostdinc -I kernel/linux-7.3.11/include -I kernel/linux-7.3.11/arch/arm64/boot/dts -I kernel/linux-7.3.11/arch/arm64/boot/dts/qcom -undef -D__DTS__ -x assembler-with-cpp -o /tmp/x.dts kernel/venus/sm8350-xiaomi-venus.dts && dtc -I dts -O dtb -o out/dtb /tmp/x.dts`
+  `gcc -E -nostdinc -I kernel/linux-7.3.8/include -I kernel/linux-7.3.8/arch/arm64/boot/dts -I kernel/linux-7.3.8/arch/arm64/boot/dts/qcom -undef -D__DTS__ -x assembler-with-cpp -o /tmp/x.dts kernel/venus/sm8350-xiaomi-venus.dts && dtc -I dts -O dtb -o out/dtb /tmp/x.dts`
   （`kernel/linux-<版本>` 是本地解出的内核源码树，不进 git）
 - 缓存只用 ncps；`builders-use-substitutions = false`。
 - 构建失败先读完整 `nix log`，不做无诊断重试。
@@ -312,7 +323,7 @@ M7 起部署不再需要 fastboot：闭包自带 `venus-boot.img`，激活时 `v
 - 提交与推送：提交可随时做；推送前说明会触发什么（`nixos-config` 的 master 推送会跑
   CI 的 dnscontrol，可能动线上 DNS）。部署仍需单独授权。
 - 每轮设备实验结束后必须回写 `docs/experiments.md`；工具或规矩有变化同步更新本文件。
-- 内核板级差异统一放 `kernel/venus/patches/*.patch`（上游 7.3.11 基线），`nixos/linux-source.nix`
+- 内核板级差异统一放 `kernel/venus/patches/*.patch`（当前基线 omnipha 7.3.8，已验证零 fuzz 可套），`nixos/linux-source.nix`
   在通用补丁脚本之后用 `patch -p1` 应用；不要再把整文件拷进 `kernel/venus/src`。
 ## 13. 历史遗留事实（旧文档里仍然有效的部分）
 

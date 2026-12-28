@@ -1,5 +1,5 @@
 {
-  description = "Xiaomi Mi 11 (venus, SM8350) mainline Linux / NixOS port";
+  description = "Xiaomi Mi 11 (venus, SM8350) NixOS support: board config, kernel recipe and reDroid modules";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";

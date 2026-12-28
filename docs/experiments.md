@@ -521,3 +521,14 @@ profile（readlink -f 含换行）`99778d4a878c56101ecf37c85377e690`、/proc/cmd
 - 实测（venus，Settings 应用列表，LatTest 每 1.5s 一次 600px/88ms 滑动）：注入到首个变化帧 中位约 40ms（6 次 37–43ms，含两次异常 106ms；另几轮 55–60ms），大于编码器 HAL 的 3.3ms 与帧节拍 8.33ms，说明大头在 Android 输入分发、应用渲染、SurfaceFlinger 虚拟显示合成这一段，不在编码与传输。该测量随 Settings 页面状态波动较大，只能给量级。
 - 状态：当前设备跑的是 nixos-config lock `e16bfce` 构出的闭包 `7vj4crmg…`，不含 `bdfff4c`（latch_unsignaled）；本轮在 venus 上临时 `setprop debug.sf.latch_unsignaled 1` 并重启 SF 后 10s 滑动录屏 1155 帧 / 118.46fps / 帧间隔中位 8.33ms / p95 9.13ms / p99 11.06ms。持久生效需要把 venus-nixos 锁到含 `bdfff4c` 的 rev 再部署（本轮未动 nixos-config）。
 - 还能压的杠杆：① 锁到 bdfff4c 并部署，让 latch 由 cmd 生效；② 用 scrcpy 时停掉本地直显（`cage-tty1`）避免抢 GPU（此前实测 106.5 到 98.9fps 级别差异）；③ 走 USB 或有线去掉 Wi-Fi 的 ~3ms RTT 与抖动；④ 试 `ro.surface_flinger.max_frame_buffer_acquired_buffers` 之类 SF 缓冲数开关（未测）。
+
+## 定板后增量部署与 latch 延迟优化复验（2026-12-28）
+
+| 项 | 值 |
+|---|---|
+| 假设 / 变量 | SurfaceFlinger 等 vsync 才 latch，给每帧 scrcpy 多加一个 vblank；`debug.sf.latch_unsignaled=1` 去掉它。同轮部署定板后增量（内核 pin `1def06aa`、adb 公钥） |
+| 六件套 | 新闭包 kernel `1aa6al8fl6xfp89dip0i1ziscf485a6g-linux-venus-aarch64-unknown-linux-gnu-7.3.8`、venus-boot.img store `gc3d742az7njqvxh0zcf414mnc9yhbgh`（md5 `2f9212c2e71d435f8543148f6dde502b`，已写双槽）；booted 仍 `53xgwjfa…`（未重启） |
+| 部署 | nixos-config lock `e16bfce`（含内核 pin，不含 adb 公钥与 latch）colmena apply → `current-system` = `7vj4crmg7yhzypilz292fmiivpnj0279-nixos-system-venus-27.05pre1143916.23bf3288d87f`；`venus-boot-sync` 12-28 17:30 写 boot_b/boot_a 并读回校验 |
+| latch 实测（主容器 10 秒滑动录屏） | 前：1083 帧 / 111.4fps，中位 8.41ms，p95 13.98ms；后两次：1162 与 1130 帧 / 118.9 与 116.5fps，中位 8.33-8.36ms，p95 8.97-9.73ms。codec 参数（CBR、no B-frames、priority）与 `--no-mipmaps` 无差异（V4L2 HAL 忽略它们） |
+| 结论 | `latch_unsignaled` 使帧间隔 p95 少约 5ms、帧率 +约 7fps，与 M30 前置"瓶颈在投递路径"的结论一致；该属性与 adb 公钥改动尚未进部署闭包（`bdfff4c`/`66d3a81`/`1a20fdf` 在 lock 之后），容器 `ExecStart` 现无 `latch_unsignaled`、`adb_keys` 仍是旧只读挂载（容器重建后消失）；新内核待重启复验 |
+| 证据 | 提交说明 `5ab87ef`/`66d3a81`/`1a20fdf`/`bdfff4c`；设备 `readlink /run/{current,booted}-system`、`systemctl cat podman-redroid` 无 latch、`podman inspect redroid` 的 adb_keys 挂载、`/nix/persistent/venus-boot-sync.log` |

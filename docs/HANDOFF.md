@@ -1,26 +1,28 @@
 # 交接文档（写给下一个接手的 agent）
 
-> **最新状态（2026-12-25，里程碑 M20）：reDroid Codec2 硬件 H.264 编码**
-> 内核源 `omnipha/linux-qualcomm-sm8350`（Linux 7.3.8，rev `57cdeee`，分支 `experiment/omnipha-upstream`）。
-> current-system 为 M21 闭包 `gz0vfp43y6ns04436dsp9f41ay754mvr-nixos-system-venus-27.05pre1143916.23bf3288d87f`
-> （`--no-reboot` 切换；booted `9ik29swx8kf7m8gna59ab0lvc78kzfv4-…`，同内核 7.3.8，boot.img `7b68412cf7b369df580aa8855192b87e`，
-> 已包含 M19 的 iris non-pixel 补丁）。
-> reDroid 官方 14 镜像 + host GPU + `nixos/venus-redroid-hw/`（v4l2_codec2）透传 `/dev/video0`、`/dev/video1`、`/dev/dma_heap`；
-> `sys.boot_completed=1`，`c2.v4l2.avc.encoder (hw) [vendor]` 可用；`redroid.common.rc` 置
-> `debug.stagefright.ccodec=4` 后**默认 scrcpy 即选 c2.v4l2.avc.encoder**（与 RK3588 同配置），
-> 720×1280 H.264 录制 rc=0、解码 0 error、颜色正确。
-> 已知遗留：v4l2_codec2 HEVC/VP9 decoder 未实测；V4L2 `error in etb done`；ALS sensor/ iio-sensor-proxy。
-> 细节见 `docs/milestones.md` 的 M7–M20。
+> **最新状态（2026-12-28）**：基线为 2026-12-26 定板的 M33（容器 Mesa 26.3.2 + 机型伪装 + 本地直显 + 120fps scrcpy），
+> 逐项现状见 `AGENTS.md`「当前状态」节（含定板后增补）。内核源 `omnipha/linux-qualcomm-sm8350`
+> （Linux 7.3.8，rev `1def06aa`，12-27 换 pin，含 DSI/DPU 修复）。
+> 设备 `current-system` = `7vj4crmg7yhzypilz292fmiivpnj0279-nixos-system-venus-27.05pre1143916.23bf3288d87f`
+> （nixos-config lock 指向 `e16bfce`），`booted-system` 仍 `53xgwjfa…`：kernel/initrd/boot.img 已变，
+> boot_a/b 已写 boot.img md5 `2f9212c2e71d435f8543148f6dde502b`（`venus-boot-sync` 12-28），待一次重启进新内核。
+> 定板后增量：容器 adb 信任工作站公钥（`66d3a81`、`1a20fdf` 改 tmpfiles 播种）、
+> SF `debug.sf.latch_unsignaled=1`（`bdfff4c`，scrcpy 帧间隔 p95 14→9ms）——尚未进 lock，待重新部署。
+> 已知遗留：v4l2_codec2 HEVC/VP9 decoder 未实测；V4L2 `error in etb done`；ALS sensor/ iio-sensor-proxy；
+> dragon-q8b scrcpy 仅 ~10fps（M34）。细节见 `docs/milestones.md` 的 M7–M34。
 >
 > **近期里程碑**：M7（11-22）boot.img 进闭包；M8（12-01）策略路由；
 > M9（12-10）6 GiB 加密 swap `sda29`；M10（12-24）Venus 硬编；M11（12-24）旧 7.3.11 音频；
 > M12（12-24）上游 7.3.8 音频；M13（12-25）批量蓝牙/GNSS/sensors/FP/触感/IR/NFC/相机/电源；
-> M14–M16（12-25）GPU zapper/Vulkan 与官方 reDroid 镜像；M17（12-25）`&iris` 与 V4L2 解码。
+> M14–M16（12-25）GPU zapper/Vulkan 与官方 reDroid 镜像；M17（12-25）`&iris` 与 V4L2 解码；
+> M18–M22（12-25）iris 硬化与 Codec2 硬编链路；M23–M25（12-25）主容器 A14+硬编、5G 数据、DMA-BUF 输入；
+> M27–M29（12-25/26）硬解+本地屏、Gapps+Magisk、scrcpy 120fps；
+> M30–M33（12-26）电源键直显、机型伪装、MirageForge、容器 Mesa 26.3.2；M34（12-27）dragon-q8b 共用 reDroid。
 > 用户决定：旧 USB peripheral/串口路径不再维护（串口只作 WiFi 未通前渠道），USB 跟上游 OTG 走；
 > 不再逐个硬件单元推进，直接采用上游已验证配置。
 > 当前设备跑 fleet 系统，**SSH 端口 2222**：`ssh -p 2222 root@192.168.0.68`。
-> 回滚目标 `/nix/persistent/boot-milestone.img`：md5 `b88768186beb06eb924695ff7e9123d1`，
-> 对应闭包 `y7qa61hf7vnizzrr1aick1lkp63mk8y0-nixos-system-venus-26.11.20260914.efe6f07`。
+> 回滚：boot.img 随闭包同步，`venus-boot-sync` 写槽前把旧镜像备份到 `/nix/persistent/boot-current.img`；
+> 11-19 的 milestone 镜像（md5 `b88768186beb06eb924695ff7e9123d1`，闭包 `y7qa61hf…` 26.11）是历史参考，不再恢复。
 >
 > **历史（M4/M5/M6）**：M5 闭包即上面的 `y7qa61hf…`；M6 起 DTB md5
 > `51c4f6dd3d4cbfc5e95e86a30464dbf2`。**boot_a 与 boot_b 写同一镜像**，dtbo_a/dtbo_b 均为 24MB 全零。
@@ -105,8 +107,9 @@ tools/mkbtrfs-img.sh "$C" ~/.cache/venus-k27/venus-btrfsN.simg --hostkey <host k
 
 ## 四、里程碑与回滚
 
-- 回滚目标：`/nix/persistent/boot-milestone.img`（当前 md5 `b88768186beb06eb924695ff7e9123d1`）+
-  `/nix/persistent/boot-milestone.closure`（当前 `y7qa61hf…`）。
+- 回滚：双槽写同一镜像；`venus-boot-sync` 写槽前把旧槽镜像备份到 `/nix/persistent/boot-current.img`，
+  真要回退就部署旧闭包（它会同步写回 boot.img）。milestone 镜像/closure（`b8876818…` / `y7qa61hf…`，26.11）
+  是 2026-11-19 的历史参考，不再恢复（见 `AGENTS.md` 第 2、13 节）。
 - `venus-deadman`：启动 3 分钟后开始，每 90 秒判一次「无 IPv4 且 UDC 未 configured」，
   连续 3 次才动手；先把当前 `boot_b` 存成 `/nix/persistent/boot-lastbad.img`，再回写里程碑镜像并重启；
   若当前已经在跑里程碑闭包则只记录不回写（防死循环）。
@@ -225,8 +228,9 @@ nix build --no-link --print-out-paths .#nixosConfigurations.venus.config.boot.ke
 1. reDroid 硬件适配剩余项（本轮未做）：音频（当前无声卡）、相机、传感器；触觉/输入/蓝牙/NFC
    到容器的透传；64 位 VAAPI、解码/HEVC/录制验证。
 2. 清理 dmesg/系统异常：`dsi0_phy_pll_out_dsiclk` 已 disabled/unprepared 警告、
-   `venus_fts_probe` regulator unbalanced 警告、`qcom-q6afe` Unknown cmd、`venus-rtc-*` 失败、
-   `podman-auto-update` 失败。
+   `venus_fts_probe` regulator unbalanced 警告、`qcom-q6afe` Unknown cmd；
+   `venus-rtc-save` 失败（12-28 实测仍在）与 fleet 侧 `rsync-nix-sync-servers` 失败；
+   `podman-auto-update` 已随镜像 `pull = "never"`（M28）消失。
 3. 历史脚本 `tools/make-bootimg.sh`、`tools/preflight-flash.sh` 已带废弃说明；
    `tools/deploy.sh` / `tools/fetch-logs.sh` 与 M7 流程再核对一次。
 
