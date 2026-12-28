@@ -59,7 +59,6 @@ let
   propsVolumes = [
     "${propsDir}/module.prop:/data/adb/modules/venus-props/module.prop:ro"
     "${propsDir}/system.prop:/data/adb/modules/venus-props/system.prop:ro"
-    "${propsDir}/adb_keys:/data/misc/adb/adb_keys:ro"
   ];
   propsTmpfiles = dataDir: {
     "${dataDir}/adb".d = {
@@ -97,10 +96,13 @@ let
       user = ":1000";
       group = ":2000";
     };
-    "${dataDir}/misc/adb/adb_keys".f = {
+    # Seeded from the store on first boot, then owned by the device so the
+    # authorization dialog can append a client key here.
+    "${dataDir}/misc/adb/adb_keys".C = {
       mode = "0640";
       user = ":2000";
       group = ":2000";
+      argument = "${propsDir}/adb_keys";
     };
   };
 in
