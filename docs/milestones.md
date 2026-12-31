@@ -977,3 +977,9 @@ boot.img md5 `7b68412cf7b369df580aa8855192b87e`，运行中 FDT md5 `f56f0e7e708
 - 部署：`colmena apply --on dragon-q8b` 成功（闭包 `0s7r8xx9z0dfc2745lc3d4nmpxx927by`）。设备上 `/dev/video0`、`/dev/video1`、`/dev/dma_heap` 本来就存在，卷挂载不需要改。MirageForge 1.4.0 用同样的 `magisk --install-module` 装好（`zygisk=1`），`venus-redroid-spoof` 写入 `madrid18pm.tpl` 并 active；该机没装游戏，`routes.db` 为空。
 - 验证（dragon-q8b）：`GLES: freedreno, FD690, OpenGL ES 3.2 Mesa 26.3.2`（原为 Mesa 24.0.8）、`activeMode=120.00 Hz`、`ro.product.model=2611FPNFAG`、`ro.soc.model=SM8975`、`ro.boot.redroid_fps=120`、`screencap` 正常（61-101KB）、adb 经 `adb_keys` 授权可用、`systemctl --failed` 0；venus 同 rev 重新部署（闭包 `xmbk8fv0blcdijlnzmall4lhfrw23wmz`），Mesa 26.3.2 保持。
 - 未解决：q8b 上 scrcpy 流只有 ~10fps（帧间隔恒 100ms，SF 自己报 `refresh-rate 120.00 Hz`），venus 同配置是 ~99fps。q8b 没有本地显示消费者，怀疑是该板 SF 没有 vblank 源、按 100ms 定时器出帧；未再深挖，记为遗留。另注：该板 system_server 每次启动会 `fs_prepare_dir failed on /mnt/user/0: Read-only file system` 崩一次再自愈（镜像里 `/data/mnt` 不存在），与本次改动无关。
+
+## M35（2026-12-31）：SM8350 异构调度与内存带宽
+
+- omnipha main cc5057d7（7.3.8）叠加主线 0006–0011，开启 UCLAMP，内建 OSM L3、ICC BWMON。8 核均在线，三簇容量 325/828/1024，EM 识别全部 51 个硬件频点，EAS 开启。SurfaceFlinger 的 effective uclamp.min 为 1024，CPU、GPU 与两个 BWMON 均有非零带宽请求。
+- fleet A1 闭包 `8r96bqb2hss1nfl2gdymzyabijbqj0gd-nixos-system-venus-27.05pre1143916.23bf3288d87f`（路径 md5 96ee68f88079630849ae52471dd6fafd），boot.img md5 eb16e5c97468122a7d2d15801708a670，DTB md5 c2eaebb9b616800289eabaaf679d3f55。双槽读回通过，重启后 booted/current/profile 一致。通过本地输入覆盖部署，未更新 nixos-config 锁。
+- MAA-Meow 进程冷启动中位数 846 → 682 ms。详见 docs/experiments.md 同日记录和 ~/.cache/ai-agent/venus-sched-cc5057/。

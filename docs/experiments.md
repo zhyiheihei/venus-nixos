@@ -549,3 +549,23 @@ profile（readlink -f 含换行）`99778d4a878c56101ecf37c85377e690`、/proc/cmd
 - 顺带修复：`/data/misc/adb/adb_keys` 被 Android 的 AdbDebuggingManager 通过 AtomicFile 重写后属主变成 `system:system`(1000:1000)，adbd（uid shell）读不到自己的 key 列表，之后每次重启 adbd 或换客户端都要重新授权/弹窗。加了 `venus-redroid-adbkeys.path/service` 监听该文件并 chown 回 1000:2000（venus-nixos `896288c`），部署后模拟 chown 1000:1000 能在 3 秒内被改回，adb/scrcpy 两台设备均恢复为 device。
 - 当前设备侧（TouchFlash，16 tap）：中位约 22-29ms，典型 24ms；Settings 滑动类重应用仍 40-60ms，属于应用自身渲染开销。
 - 证据：`~/.cache/ai-agent/venus-remote/ab/ab_offsets.log`、`ab_*`、`final_*`、`deployed_S6A2`、`measure5.sh`；提交 `4d9914c`、`896288c`、nixos-config `8f83335eb`、`d54e03bb8`。
+
+## 2026-12-31 · fleet A1：SM8350 调度与带宽
+
+假设：SM8350 缺少异构容量、能耗模型和总线带宽请求，影响启动。唯一替换项为板级内核包（含配套 DTB、模块与 initrd），不做单补丁归因。基线为 nixos-config 38dcb070c 加当前设备的 MYT 增量，先复现 g2k49xvs，再只覆盖 venus-nixos 输入。A1 ce53d35a、MAA-Meow 0.31.0-beta.2、启动参数不变。每次用 am start -S -W 启动 MainActivity，等 3 秒取 gfxinfo，共 5 次，不清数据。
+
+| MD5 | 旧 g2k49xvs | 新 8r96bqb2 |
+|---|---|---|
+| kernel | 540e488e09b50a67885ffff854f1db55 | 2236c81c1747df32a5450f9b659a4c34 |
+| DTB | 155261c4bfa69db6473e286d94adf290 | c2eaebb9b616800289eabaaf679d3f55 |
+| initrd | 4b370f6adbd36ea6307af4d46e9a87f8 | 396834fe967cde4e39b224b1971a3f87 |
+| init=（profile/init 文件） | 30e41e36c26d02b60573cb01b643cb50 | 30e41e36c26d02b60573cb01b643cb50 |
+| profile 目标路径（无换行） | f715bbecbb17e1134580463d1cc5add1 | 96ee68f88079630849ae52471dd6fafd |
+| cmdline（无换行） | d594ea9d2d8f2bdbf3c4c4d2ed43787a | d594ea9d2d8f2bdbf3c4c4d2ed43787a |
+| boot.img | 832ad6c3c87802742e47ff26c9fbd4dd | eb16e5c97468122a7d2d15801708a670 |
+
+判据：ath11k 无 RDDM、wlan0 存在且获 IP；三簇容量分开、CPU EM 和带宽投票生效；对照进程冷启动中位数和卡顿帧。旧系统 846/1109/912/599/741 ms，中位 846 ms，卡顿 62/115 帧。
+
+新系统 705/634/619/690/682 ms，中位 682 ms（缩短 19.4%），卡顿 50/135 帧（53.9% → 37.0%）。两组均为 5 次 COLD。复测等时钟同步和 btrfs scrub 完成，启动时同步采样 interconnect。重启前后缓存、后台进程不完全相同，结果只反映本机这两轮应用启动，不外推到游戏与投屏。
+
+两槽读回一致，启动与当前 profile 均为第 200 代，保留 199。无 ath11k RDDM，wlan0 恢复 192.168.0.68，三簇容量 325/828/1024，sched_energy_aware=1；两个 BWMON 中断递增，GPU 请求峰值 12484375 kB/s。原有 venus-rtc-save 仍报 RTC_SET_TIME 失败，网络校时成功。见 M35、`~/.cache/ai-agent/venus-sched-cc5057/` 下的 deploy.log、kernel-{before,after}.log、postflight、{before,after}.log、icc-during、final.log。

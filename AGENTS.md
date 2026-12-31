@@ -2,7 +2,13 @@
 
 小米 11（venus / SM8350）的 standalone NixOS，同时以 `nixosModules.venus` 供 nixos-config 的 fleet 主机使用。目标是系统跑通、WiFi 可用、串口可用、日志里不留异常。
 
-## 当前状态（2026-12-26 定板：M33 容器 Mesa 26.3.2 + 机型伪装 + 本地直显 + 120fps scrcpy）
+## SM8350 调度与带宽（2026-12-31）
+
+`nixos/linux-source.nix` 锁定 `omnipha/linux-qualcomm-sm8350` 的 `cc5057d70998477711826e0389adf213f3b24044`（7.3.8）。0006–0011 来自 Linux 主线，原始提交见补丁首行。CPU OPP 依赖 EPSS L3，不能跳过 0008。`nixos/kernel-config` 内建 OSM L3、ICC BWMON 并启用 UCLAMP。升级 pin 时逐项核对上游是否已包含，避免重复套用。
+
+fleet 的 A1 内核还叠加 SELinux。验收以实机 `/proc/config.gz`、各核 `cpu_capacity`、`/sys/kernel/debug/energy_model/`、`interconnect_summary` 和 Android 启动帧为准，不拿 standalone 产物替代 fleet 闭包。
+
+## 历史基线（2026-12-26 定板：M33 容器 Mesa 26.3.2 + 机型伪装 + 本地直显 + 120fps scrcpy）
 
 `fix/venus-codec2-a14` 已快进合入 `origin/main`（`0a9c311`），基于 `experiment/omnipha-upstream`：内核源
 `omnipha/linux-qualcomm-sm8350`（Linux 7.3.8，rev `1def06aacedfddeffb8816f01c2c4544a666bfa6`，
@@ -325,7 +331,7 @@ M7 起部署不再需要 fastboot：闭包自带 `venus-boot.img`，激活时 `v
   CI 的 dnscontrol，可能动线上 DNS）。部署仍需单独授权。
 - 每轮设备实验结束后必须回写 `docs/experiments.md`；工具或规矩有变化同步更新本文件。
 - 内核板级差异统一放 `kernel/venus/patches/*.patch`，由 `nixos/linux-source.nix` 对 omnipha
-  内核树用 `patch -p1 -N --fuzz=0` 应用（构建路径只吃 0003/0004/0005）；不要再把整文件拷进
+  内核树用 `patch -p1 -N --fuzz=0` 应用（0003–0005 为 Iris，0006–0011 为调度与带宽）；不要再把整文件拷进
   `kernel/venus/src`。
 ## 13. 历史遗留事实（旧文档里仍然有效的部分）
 

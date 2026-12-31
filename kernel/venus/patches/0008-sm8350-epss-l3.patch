@@ -1,0 +1,49 @@
+From e8c26ee56a03d1d774f005e7179a541b4cf3c7e1 Mon Sep 17 00:00:00 2001
+From: Demeter Barna <me@fromdisposition.org>
+Date: Fri, 16 Oct 2026 06:01:15 +0000
+Subject: [PATCH] arm64: dts: qcom: sm8350: Add the EPSS L3 provider
+
+Add the EPSS L3 block, already documented as qcom,sm8350-epss-l3, so
+that the CPUs can vote for the L3 frequency.
+
+Unlike on SM8250, the L3 is voted through the L3_VOTE register, as the
+downstream driver for this SoC does. The generic qcom,epss-l3 fallback
+selects that, so no driver change is needed.
+
+Signed-off-by: Demeter Barna <me@fromdisposition.org>
+Reviewed-by: Konrad Dybcio <konrad.dybcio@oss.qualcomm.com>
+Link: https://patch.msgid.link/20261016-sm8350-cpu-bw-v1-1-044ac6dc9565@fromdisposition.org
+Signed-off-by: Bjorn Andersson <andersson@kernel.org>
+---
+ arch/arm64/boot/dts/qcom/sm8350.dtsi | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8350.dtsi b/arch/arm64/boot/dts/qcom/sm8350.dtsi
+index dcd1fc9c18640b..2d22f093c1593b 100644
+--- a/arch/arm64/boot/dts/qcom/sm8350.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8350.dtsi
+@@ -15,6 +15,7 @@
+ #include <dt-bindings/firmware/qcom,scm.h>
+ #include <dt-bindings/gpio/gpio.h>
+ #include <dt-bindings/interconnect/qcom,icc.h>
++#include <dt-bindings/interconnect/qcom,osm-l3.h>
+ #include <dt-bindings/interconnect/qcom,sm8350.h>
+ #include <dt-bindings/mailbox/qcom-ipcc.h>
+ #include <dt-bindings/phy/phy-qcom-qmp.h>
+@@ -3814,6 +3815,16 @@
+ 			};
+ 		};
+ 
++		epss_l3: interconnect@18590000 {
++			compatible = "qcom,sm8350-epss-l3", "qcom,epss-l3";
++			reg = <0 0x18590000 0 0x1000>;
++
++			clocks = <&rpmhcc RPMH_CXO_CLK>, <&gcc GCC_GPLL0>;
++			clock-names = "xo", "alternate";
++
++			#interconnect-cells = <1>;
++		};
++
+ 		cpufreq_hw: cpufreq@18591000 {
+ 			compatible = "qcom,sm8350-cpufreq-epss", "qcom,cpufreq-epss";
+ 			reg = <0 0x18591000 0 0x1000>,
